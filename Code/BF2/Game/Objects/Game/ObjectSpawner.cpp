@@ -29,6 +29,7 @@
 #include "../IPlayer.h"                             // getVehicle - moveIntersectingSoldiers' occupant test
 #include "../GameLogicComp/ArmorGLComp.h"            // armorTemplateCanBeDestroyed
 #include "../GameLogicComp/ArmorGLCompTemplate.h"
+#include "../Projectiles/TvBugMitigations.h"         // [CHOSEN, not recovered] tv-wreck-hold
 #include <cmath>                                     // sqrtf / fabsf
 
 #include <cstdlib>
@@ -403,6 +404,9 @@ void ObjectSpawner::handleUpdate(float dt, unsigned int)
             continue;
         if (m_spawnDelay <= 0.0f)                        // +0x170
         {
+            // [CHOSEN, not recovered] tv-wreck-hold (TvBugMitigations.h): a wreck that may not go into the
+            // cache yet is neither cleared nor replaced this update; the spawn is retried next update.
+            bool wreckHeld = false;
             if (m_lastSpawnedId != -1)
             {
                 IObject* last = objectManager->getObjectFromGrid(m_lastSpawnedId);
@@ -414,11 +418,16 @@ void ObjectSpawner::handleUpdate(float dt, unsigned int)
                         const float distance = fabsf(distanceBetween(last->getAbsolutePosition(),
                                                                      getAbsolutePosition()));
                         if (t->m_radius > distance)      // +0x1A4
-                            game->destroyObject(last);   // IGame +0xA0 - clear the wreck
+                        {
+                            if (tvBugMitigations::holdWreck(last))
+                                wreckHeld = true;
+                            else
+                                game->destroyObject(last);   // IGame +0xA0 - clear the wreck
+                        }
                     }
                 }
             }
-            if (!getHasUseButton() || (getHasUseButton() && m_useButtonPressed))
+            if (!wreckHeld && (!getHasUseButton() || (getHasUseButton() && m_useButtonPressed)))
             {
                 const int id = spawnObject();
                 m_spawnedObjectIds[i] = id;

@@ -48,6 +48,7 @@
 #include "../Game/Soldier.h"                             // hasRagdollLanded
 #include "../IPlayer.h"                                  // getWeakPtr / setHealRepairedAtTick / getId
 #include "../../Main/Game.h"                             // isDedicated() - playEffectAllowed (BF2.exe 0x440510)
+#include "../Projectiles/TvBugMitigations.h"             // [CHOSEN, not recovered] tv-wreck-hold
 #include "../Fx/EffectBundle.h"                          // overRideTimeToLive - playEffect (BF2.exe 0x642660)
 
 namespace dice {
@@ -1421,6 +1422,10 @@ void ArmorGLComp::updateDestroy()
         return;
     if (expired)
     {
+        // [CHOSEN, not recovered] tv-wreck-hold (TvBugMitigations.h): not into the cache while a camera
+        // missile it launched still needs its seat. Retried every update.
+        if (tvBugMitigations::holdWreck(m_object))
+            return;
         destroyOrResetObject();
         return;
     }

@@ -19,6 +19,8 @@
 #include "../../../../IO/Stream/IStream.h"
 #include "../../../../Scene/Object/ObjectUtil.h"
 
+#include "../../Projectiles/TvBugMitigations.h"   // [CHOSEN, not recovered] tv-bug-hints
+
 namespace dice {
 namespace hfe {
 namespace world {
@@ -726,7 +728,15 @@ void AmmoComp::disable()
     {
         IObject* const holder = firearm()->getParent();
         if (holder && holder->getTemplate()->getClassID() != CID_SoldierTemplate)
+        {
+            // [CHOSEN, not recovered] tv-bug-hints (Projectiles/TvBugMitigations.h). The reload was asked
+            // for and its signal taken, but the step that starts it runs only while the weapon updates,
+            // so it waits until the weapon is selected again. busy() is false in exactly this state.
+            if (m_reloadState == kReloadRequested && !m_signalReload && gameLogic->isServer())
+                tvBugMitigations::hint(firearm()->getPlayer(), 0,
+                    "Reload paused (BF2 bug): select that weapon again to finish reloading.");
             return;
+        }
     }
 
     m_reloadState = kReloadIdle;

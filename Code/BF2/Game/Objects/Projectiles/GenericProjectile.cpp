@@ -53,6 +53,11 @@
 #include "../../GameServer/ServerExtensionHooks.h"   // [CHOSEN, not recovered] openbf2-server-ext tv-hitbox
 #include "../../../Physics/LatencyCompensation.h"    // the collision observer's latency fields
 
+#include <vector>
+#include "TvBugMitigations.h"                        // [CHOSEN, not recovered] tv-wreck-hold, tv-bug-hints
+#include "../../IGameServer.h"
+#include "../../Utility/Vars.h"
+
 namespace dice {
 namespace hfe {
 namespace ai {
@@ -1533,6 +1538,20 @@ void GenericProjectile::enableProjectileCamera()
         return;
 
     m_dword1EC = pco->getActiveCamera()->getCameraId();
+    if (gameLogic->isServer())
+    {
+        // [CHOSEN, not recovered] tv-bug-hints / tv-wreck-hold (TvBugMitigations.h). An entry with this
+        // camera id that is not this missile's camera survives addExternalCamera below.
+        std::map<int, ICameraObject*>* const cameras = pco->getCameras();
+        if (cameras)
+        {
+            std::map<int, ICameraObject*>::const_iterator it = cameras->find(m_projectileCamera->getCameraId());
+            if (it != cameras->end() && it->second != m_projectileCamera)
+                tvBugMitigations::hint(getPlayer(), 1,
+                    "TV camera bug: switch to your gun and back to see your own missile.");
+        }
+        tvBugMitigations::noteCameraEnabled(this, launcherWeapon);
+    }
     pco->addExternalCamera(m_projectileCamera);
     pco->setActiveCamera(m_projectileCamera->getCameraId());
 }
@@ -1570,6 +1589,7 @@ void GenericProjectile::disableProjectileCamera()
         }
     }
     m_dword1EC = -1;
+    tvBugMitigations::noteCameraDisabled(this);   // [CHOSEN, not recovered] tv-wreck-hold
 }
 
 // three strstr probes over the template's name, folded into +0x188 of... the
@@ -2376,6 +2396,142 @@ bool GenericProjectile::isCreatedByLocalPlayer() const
     IPlayer* const owner = getPlayer();
     return owner && owner == playerManager->getLocalHumanPlayer();
 }
+
+// [CHOSEN, not recovered] Local TV-missile mitigations (TvBugMitigations.h); no upstream issue.
+namespace tvBugMitigations {
+namespace {
+
+float* const g_tvWreckHold = Vars::getFloat("tv-wreck-hold", 0.0f);
+int* const g_tvBugHints = Vars::getInt("tv-bug-hints", 0);
+
+// A camera missile and the root of the vehicle that launched it. endedAt is -1 while it flies.
+struct CameraMissile
+{
+    const GenericProjectile* projectile;
+    IObject* vehicle;
+    double launchedAt;
+    double endedAt;
+    bool holding;      // a hold of its vehicle was logged
+};
+
+std::vector<CameraMissile>& cameraMissiles()
+{
+    static std::vector<CameraMissile> list;
+    return list;
+}
+
+struct HintStamp
+{
+    int playerId;
+    int kind;
+    double at;
+};
+
+std::vector<HintStamp>& hintStamps()
+{
+    static std::vector<HintStamp> list;
+    return list;
+}
+
+// Drops missiles that no longer hold a wreck: ended longer than the hold ago, or past the cap.
+void prune(double now)
+{
+    std::vector<CameraMissile>& list = cameraMissiles();
+    for (size_t i = 0; i < list.size();)
+    {
+        const CameraMissile& m = list[i];
+        const bool released = m.endedAt >= 0.0 && now - m.endedAt > *g_tvWreckHold;
+        const bool capped = now - m.launchedAt > kTvWreckHoldCap;
+        if (released || capped)
+        {
+            if (m.holding)
+                std::fprintf(stderr, "[tv-wreck-hold] release vehicle=%p missile=%p%s\n",
+                             static_cast<void*>(m.vehicle), static_cast<const void*>(m.projectile),
+                             capped && !released ? " (cap)" : "");
+            list.erase(list.begin() + i);
+        }
+        else
+        {
+            ++i;
+        }
+    }
+    std::fflush(stderr);
+}
+
+} // namespace
+
+void noteCameraEnabled(const GenericProjectile* projectile, IObject* launcherWeapon)
+{
+    if (*g_tvWreckHold <= 0.0f || !launcherWeapon)
+        return;
+    IObject* vehicle = launcherWeapon;
+    while (vehicle->getParent())
+        vehicle = vehicle->getParent();
+    noteCameraDisabled(projectile);   // a cached missile launched again
+    CameraMissile m = { projectile, vehicle, WorldPref::getWorldTime(), -1.0, false };
+    cameraMissiles().push_back(m);
+}
+
+void noteCameraDisabled(const GenericProjectile* projectile)
+{
+    std::vector<CameraMissile>& list = cameraMissiles();
+    for (size_t i = 0; i < list.size(); ++i)
+        if (list[i].projectile == projectile && list[i].endedAt < 0.0)
+            list[i].endedAt = WorldPref::getWorldTime();
+}
+
+bool holdWreck(IObject* vehicle)
+{
+    if (*g_tvWreckHold <= 0.0f || !vehicle || cameraMissiles().empty())
+        return false;
+    prune(WorldPref::getWorldTime());
+    bool hold = false;
+    std::vector<CameraMissile>& list = cameraMissiles();
+    for (size_t i = 0; i < list.size(); ++i)
+    {
+        if (list[i].vehicle != vehicle)
+            continue;
+        hold = true;
+        if (!list[i].holding)
+        {
+            list[i].holding = true;
+            std::fprintf(stderr, "[tv-wreck-hold] hold vehicle=%p %s missile=%p %s\n", static_cast<void*>(vehicle),
+                         vehicle->getTemplate()->getName().c_str(), static_cast<const void*>(list[i].projectile),
+                         list[i].endedAt < 0.0 ? "flying" : "ended");
+            std::fflush(stderr);
+        }
+    }
+    return hold;
+}
+
+void hint(IPlayer* player, int kind, const char* text)
+{
+    if (!*g_tvBugHints || !player || !game)
+        return;
+    IGameServer* const server = static_cast<IGameServer*>(game->queryInterface(IID_IGameServer));
+    if (!server)
+        return;
+    const double now = WorldPref::getWorldTime();
+    std::vector<HintStamp>& stamps = hintStamps();
+    for (size_t i = 0; i < stamps.size(); ++i)
+    {
+        if (stamps[i].playerId != player->getId() || stamps[i].kind != kind)
+            continue;
+        if (now - stamps[i].at < 15.0)
+            return;
+        stamps.erase(stamps.begin() + i);
+        break;
+    }
+    HintStamp stamp = { player->getId(), kind, now };
+    stamps.push_back(stamp);
+    std::fprintf(stderr, "[tv-bug-hint] player %d %s: %s\n", player->getId(), player->getName().c_str(), text);
+    std::fflush(stderr);
+    // The Player channel (14) reaches only that player's connection, as openbf2-server-ext's Say does.
+    server->say(std::string(text), TCPlayer, static_cast<ChannelMessageType>(1), 0,
+                static_cast<unsigned int>(player->getId()));
+}
+
+} // namespace tvBugMitigations
 
 } // namespace world
 } // namespace hfe
