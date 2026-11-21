@@ -1547,8 +1547,7 @@ void GenericProjectile::enableProjectileCamera()
         {
             std::map<int, ICameraObject*>::const_iterator it = cameras->find(m_projectileCamera->getCameraId());
             if (it != cameras->end() && it->second != m_projectileCamera)
-                tvBugMitigations::hint(getPlayer(), 1,
-                    "TV camera bug: switch to your gun and back to see your own missile.");
+                tvBugMitigations::hint(getPlayer(), 1, "Camera");
         }
         tvBugMitigations::noteCameraEnabled(this, launcherWeapon);
     }
@@ -2401,8 +2400,8 @@ bool GenericProjectile::isCreatedByLocalPlayer() const
 namespace tvBugMitigations {
 namespace {
 
-float* const g_tvWreckHold = Vars::getFloat("tv-wreck-hold", 0.0f);
-int* const g_tvBugHints = Vars::getInt("tv-bug-hints", 0);
+float* const g_tvWreckHold = Vars::getFloat("tv-wreck-hold", 1.0f);
+int* const g_tvBugHints = Vars::getInt("tv-bug-hints", 1);
 
 // A camera missile and the root of the vehicle that launched it. endedAt is -1 while it flies.
 struct CameraMissile
@@ -2504,7 +2503,7 @@ bool holdWreck(IObject* vehicle)
     return hold;
 }
 
-void hint(IPlayer* player, int kind, const char* text)
+void hint(IPlayer* player, int kind, const char* bug)
 {
     if (!*g_tvBugHints || !player || !game)
         return;
@@ -2524,11 +2523,10 @@ void hint(IPlayer* player, int kind, const char* text)
     }
     HintStamp stamp = { player->getId(), kind, now };
     stamps.push_back(stamp);
-    std::fprintf(stderr, "[tv-bug-hint] player %d %s: %s\n", player->getId(), player->getName().c_str(), text);
+    const std::string text = std::string(bug) + " bug detected (" + player->getName() + ")";
+    std::fprintf(stderr, "[tv-bug-hint] player %d: %s\n", player->getId(), text.c_str());
     std::fflush(stderr);
-    // The Player channel (14) reaches only that player's connection, as openbf2-server-ext's Say does.
-    server->say(std::string(text), TCPlayer, static_cast<ChannelMessageType>(1), 0,
-                static_cast<unsigned int>(player->getId()));
+    server->sayAll(text);
 }
 
 } // namespace tvBugMitigations

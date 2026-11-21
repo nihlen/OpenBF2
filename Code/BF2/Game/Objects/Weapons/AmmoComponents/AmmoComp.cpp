@@ -733,8 +733,7 @@ void AmmoComp::disable()
             // for, but the step that starts it runs only while the weapon updates, and enable() catches up
             // only a cooldown, so the reload waits until the weapon is selected again.
             if (m_reloadState == kReloadRequested && gameLogic->isServer())
-                tvBugMitigations::hint(firearm()->getPlayer(), 0,
-                    "Reload paused (BF2 bug): select that weapon again to finish reloading.");
+                tvBugMitigations::hint(firearm()->getPlayer(), 0, "Reload");
             return;
         }
     }
