@@ -19,6 +19,7 @@
 #include "../../Projectiles/GenericProjectile.h"
 #include "../../Projectiles/TVMissileTrace.h"
 #include "../../../GameEvents/TargetDirectionEvent.h"
+#include "../../../GameServer/ServerExtensionHooks.h"   // [CHOSEN, not recovered] R10 TV aim observers
 #include "../../../IGame.h"
 #include "../../../IGameLogic.h"
 #include "../../../Utility/Vars.h"
@@ -369,6 +370,27 @@ void LPTargetComp::setTargetObject(IObject* target, bool locked, IObject* vehicl
         disableTargetObject();
 }
 
+namespace {
+
+// [CHOSEN, not recovered] openbf2-server-ext docs/admin-channel.md R10: reports a TV gunner's aim, as
+// it reached the server, to the module's observers. Read-only.
+void notifyTvAimObservers(IObject* weapon, IPlayer* player, IObject* projectile, const Vec3& start,
+                          const Vec3& end)
+{
+    IServerExtension::TvAimInfo info;
+    info.weapon = weapon;
+    info.player = player;
+    info.projectile = projectile;
+    info.start[0] = start.x; info.start[1] = start.y; info.start[2] = start.z;
+    info.end[0] = end.x;     info.end[1] = end.y;     info.end[2] = end.z;
+    serverExtensionHooks::ObserverTable<IServerExtension::ITvAimObserver>& table =
+        serverExtensionHooks::tvAimObservers();
+    for (int i = 0; i < table.size(); ++i)
+        table.at(i)->onTvAim(info);
+}
+
+} // namespace
+
 void LPTargetComp::setTargetDirection(Vec3 start, Vec3 end)
 {
     if (tv_missile_trace::armed() && getTargetSystem() == TSTVGuided && gameLogic->isServer())
@@ -382,6 +404,9 @@ void LPTargetComp::setTargetDirection(Vec3 start, Vec3 end)
             game->sendGameEvent(static_cast<unsigned int>(-1),
                                 new TargetDirectionEvent(firearm(), start, end));
     }
+    if (!serverExtensionHooks::tvAimObservers().empty() && getTargetSystem() == TSTVGuided
+        && gameLogic->isServer())
+        notifyTvAimObservers(firearm(), firearm()->getPlayer(), m_currentProjectile.get(), start, end);
     updateTargetObject(start, end);
 }
 
@@ -647,5 +672,21 @@ bool LPTargetCompTemplate::makeScript(io::IStream* stream)
 }
 
 } // namespace world
+} // namespace hfe
+} // namespace dice
+
+namespace dice {
+namespace hfe {
+namespace serverExtensionHooks {
+
+// [CHOSEN, not recovered] openbf2-server-ext docs/admin-channel.md R10. The table lives beside its only
+// notify site, LPTargetComp::setTargetDirection.
+ObserverTable<IServerExtension::ITvAimObserver>& tvAimObservers()
+{
+    static ObserverTable<IServerExtension::ITvAimObserver> table;
+    return table;
+}
+
+} // namespace serverExtensionHooks
 } // namespace hfe
 } // namespace dice

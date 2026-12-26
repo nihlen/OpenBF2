@@ -298,6 +298,14 @@ public:
     virtual int resyncClient(int playerId);                                                    // R8
     virtual int resyncClientStatics(int playerId, int afterNetId, int upToNetId, int maxCount); // R8
     virtual bool activateProjectileOnClients(unsigned short netId);                            // R9
+    virtual bool addTvAimObserver(ITvAimObserver* observer)                                    // R10
+    {
+        return serverExtensionHooks::tvAimObservers().add(observer);
+    }
+    virtual void removeTvAimObserver(ITvAimObserver* observer)
+    {
+        serverExtensionHooks::tvAimObservers().remove(observer);
+    }
 
 private:
     GameServer* m_server;

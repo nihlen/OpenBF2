@@ -1,9 +1,10 @@
 // [CHOSEN, not recovered] Engine-side observer tables behind IServerExtension's observers. No
 // retail image has them. Design record: openbf2-server-ext docs/protocol.md "State" and "Events",
-// and docs/admin-channel.md R4 and R5 (local design; no upstream issue yet).
+// and docs/admin-channel.md R4, R5 and R10 (local design; no upstream issue yet).
 //
 // Each table is defined beside its only notify site (GameLogicDamage.cpp, FireComp.cpp,
-// GenericProjectile.cpp, SpottedEvent.cpp, PythonHost.cpp), so every image that links the site links the table. GameServer's
+// GenericProjectile.cpp, SpottedEvent.cpp, LPTargetComp.cpp, PythonHost.cpp), so every image that links the site links
+// the table. GameServer's
 // IServerExtension adapter forwards a module's add and remove calls here. Main thread only.
 
 #ifndef GAME_GAMESERVER_SERVEREXTENSIONHOOKS_H
@@ -70,6 +71,9 @@ ObserverTable<IServerExtension::IProjectileObserver>& projectileObservers();
 ObserverTable<IServerExtension::IProjectileCollisionObserver>& projectileCollisionObservers();
 /// Observers of SpottedEvent::executeServer; defined in SpottedEvent.cpp.
 ObserverTable<IServerExtension::ISpotObserver>& spotObservers();
+/// Observers of LPTargetComp::setTargetDirection for TV-guided weapons on the server (R10); defined in
+/// LPTargetComp.cpp.
+ObserverTable<IServerExtension::ITvAimObserver>& tvAimObservers();
 /// The single script-event listener (R4, docs/admin-channel.md), or null; defined in
 /// Game/Python/PythonHost.cpp beside PythonHost::handleEvent.
 IServerExtension::IScriptEventListener*& scriptEventListener();

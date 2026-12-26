@@ -449,6 +449,37 @@ public:
     /// @return False when netId names no projectile or every player id is in use.
     virtual bool activateProjectileOnClients(unsigned short netId) = 0;
 
+    // ---- R10 TV aim (openbf2-server-ext docs/admin-channel.md R10) ----
+
+    /// One aim of a TV-guided weapon as it reaches the server: a client's TargetDirectionEvent, or a
+    /// module's setTargetDirection for a bot. A client sends one while its gunner holds fire. The
+    /// server keeps only the point the ray hits. Pointers are valid only for the duration of the
+    /// observer call.
+    struct TvAimInfo
+    {
+        world::IObject* weapon;        // the TV-guided weapon
+        world::IPlayer* player;        // the player who holds it, or null
+        world::IObject* projectile;    // its missile in flight, or null before the launch
+        float start[3];                // the eye: a client's camera position in the frame it drew
+        float end[3];                  // a point under the cursor, seen from start
+    };
+
+    class ITvAimObserver
+    {
+    public:
+        virtual void onTvAim(const TvAimInfo& info) = 0;
+
+    protected:
+        ~ITvAimObserver() {}
+    };
+
+    /// Registers an observer of TV aims, called before the aim point is placed. Read-only: it must
+    /// not call back into weapon or object-lifetime code. Values are as received and can be
+    /// non-finite. Main thread only.
+    /// @return False when observer is null, already registered, or the table is full.
+    virtual bool addTvAimObserver(ITvAimObserver* observer) = 0;
+    virtual void removeTvAimObserver(ITvAimObserver* observer) = 0;
+
 protected:
     ~IServerExtension() {}
 };
