@@ -453,13 +453,13 @@ public:
 
     /// One aim of a TV-guided weapon as it reaches the server: a client's TargetDirectionEvent, or a
     /// module's setTargetDirection for a bot. A client sends one while its gunner holds fire. The
-    /// server keeps only the point the ray hits. Pointers are valid only for the duration of the
+    /// server keeps only the point the ray hits. Which missile it steers is not told: the launcher
+    /// forgets its own soon after the launch. Pointers are valid only for the duration of the
     /// observer call.
     struct TvAimInfo
     {
         world::IObject* weapon;        // the TV-guided weapon
         world::IPlayer* player;        // the player who holds it, or null
-        world::IObject* projectile;    // its missile in flight, or null before the launch
         float start[3];                // the eye: a client's camera position in the frame it drew
         float end[3];                  // a point under the cursor, seen from start
     };

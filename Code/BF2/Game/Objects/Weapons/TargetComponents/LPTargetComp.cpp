@@ -374,13 +374,11 @@ namespace {
 
 // [CHOSEN, not recovered] openbf2-server-ext docs/admin-channel.md R10: reports a TV gunner's aim, as
 // it reached the server, to the module's observers. Read-only.
-void notifyTvAimObservers(IObject* weapon, IPlayer* player, IObject* projectile, const Vec3& start,
-                          const Vec3& end)
+void notifyTvAimObservers(IObject* weapon, IPlayer* player, const Vec3& start, const Vec3& end)
 {
     IServerExtension::TvAimInfo info;
     info.weapon = weapon;
     info.player = player;
-    info.projectile = projectile;
     info.start[0] = start.x; info.start[1] = start.y; info.start[2] = start.z;
     info.end[0] = end.x;     info.end[1] = end.y;     info.end[2] = end.z;
     serverExtensionHooks::ObserverTable<IServerExtension::ITvAimObserver>& table =
@@ -406,7 +404,7 @@ void LPTargetComp::setTargetDirection(Vec3 start, Vec3 end)
     }
     if (!serverExtensionHooks::tvAimObservers().empty() && getTargetSystem() == TSTVGuided
         && gameLogic->isServer())
-        notifyTvAimObservers(firearm(), firearm()->getPlayer(), m_currentProjectile.get(), start, end);
+        notifyTvAimObservers(firearm(), firearm()->getPlayer(), start, end);
     updateTargetObject(start, end);
 }
 
